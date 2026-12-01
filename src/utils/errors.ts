@@ -36,7 +36,7 @@ export function categorizeError(err: Error): RelayError {
   if (code === 401 || code === 403) {
     return {
       category: "auth",
-      message: "Authentication failed. Check RELAY_API_KEY.",
+      message: "Authentication failed. Quote, fee and transaction history tools need a valid RELAY_API_KEY.",
       httpCode: code,
       retryable: false,
     };

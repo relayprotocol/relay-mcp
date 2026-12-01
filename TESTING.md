@@ -24,7 +24,7 @@ npm run test:integration
 
 Hits the real Relay API:
 - `getChains` — fetches live chain list
-- `getQuote` — real quote for ETH bridge
+- `getQuote` — real `/quote/v3` quote for ETH bridge, executable and indicative (skipped without `RELAY_API_KEY`)
 - `getRequests` — transaction history lookup
 - `getIntentStatus` — status check by request ID
 - `getRequestByHash` — tx hash → request resolution

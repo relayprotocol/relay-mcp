@@ -90,9 +90,11 @@ describe("Relay API - live smoke tests", () => {
     expect(usdcFound).toBe(true);
   });
 
-  // ─── /quote/v2 ──────────────────────────────────────────────────
+  // ─── /quote/v3 ──────────────────────────────────────────────────
 
-  it("POST /quote/v2 returns a valid bridge quote (ETH Ethereum→Base)", async () => {
+  it.skipIf(!process.env.RELAY_API_KEY)(
+    "POST /quote/v3 returns a valid bridge quote (ETH Ethereum→Base)",
+    async () => {
     const quote = await getQuote({
       user: VITALIK,
       originChainId: 1,
@@ -103,18 +105,38 @@ describe("Relay API - live smoke tests", () => {
       tradeType: "EXACT_INPUT",
     });
 
-    // Verify structure
-    expect(quote.details).toBeDefined();
-    expect(quote.fees).toBeDefined();
+    expect(quote.requestId).toMatch(/^0x[0-9a-f]{64}$/);
     expect(quote.details.currencyIn.amountFormatted).toBeTypeOf("string");
     expect(quote.details.currencyOut.amountFormatted).toBeTypeOf("string");
     expect(quote.details.timeEstimate).toBeTypeOf("number");
-    expect(quote.fees.gas.amountUsd).toBeTypeOf("string");
-    expect(quote.fees.relayer.amountUsd).toBeTypeOf("string");
+    expect(quote.fees.platform.usd).toBeTypeOf("string");
+    expect(quote.fees.currency.symbol).toBe("ETH");
+    expect(quote.steps.length).toBeGreaterThan(0);
+    expect(quote.steps[0].status).toBeTypeOf("string");
+    expect(quote.steps[0].check?.endpoint).toContain("/intents/status/v3");
 
     // Sanity: output should be > 0
     expect(parseFloat(quote.details.currencyOut.amountFormatted)).toBeGreaterThan(0);
-  });
+    }
+  );
+
+  it.skipIf(!process.env.RELAY_API_KEY)(
+    "POST /quote/v3 with indicativeQuote returns fees without steps",
+    async () => {
+    const quote = await getQuote({
+      user: VITALIK,
+      originChainId: 1,
+      destinationChainId: 8453,
+      originCurrency: ZERO_ADDR,
+      destinationCurrency: ZERO_ADDR,
+      amount: "10000000000000000",
+      indicativeQuote: true,
+    });
+
+    expect(quote.steps).toEqual([]);
+    expect(quote.fees.execution.usd).toBeTypeOf("string");
+    }
+  );
 
   // ─── /requests/v3 ───────────────────────────────────────────────
 

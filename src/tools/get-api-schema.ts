@@ -27,7 +27,7 @@ function getPublicPaths(
   return filtered;
 }
 
-/** Keep only the latest version when multiple exist (e.g. /quote/v2 over /quote). */
+/** Keep only the latest version when multiple exist (e.g. /currencies/v2 over /currencies/v1). */
 function getLatestVersionPaths(
   paths: Record<string, any>
 ): Record<string, any> {

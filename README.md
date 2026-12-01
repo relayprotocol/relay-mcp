@@ -92,7 +92,7 @@ npm start
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `RELAY_API_URL` | `https://api.relay.link` | Relay API base URL |
-| `RELAY_API_KEY` | — | API key. Required by `get_transaction_history` (`GET /requests/v3`); optional elsewhere for higher rate limits |
+| `RELAY_API_KEY` | — | API key. Required by `get_bridge_quote`, `get_swap_quote` and `estimate_fees` (`POST /quote/v3`), `execute_api_call` on `/quote/v3`, and `get_transaction_history` (`GET /requests/v3`); optional elsewhere for higher rate limits |
 | `MCP_TOKEN_SECRET` | random per process | HTTP mode only. Signs OAuth tokens; set it so tokens stay valid across restarts |
 
 ## Features
