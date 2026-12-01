@@ -153,7 +153,7 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
       const depositSummary = depositAddress
         ? ` Send funds to deposit address: ${depositAddress}`
         : "";
-      const summary = `${action}: ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} (chain ${resolvedOrigin}) → ${details.currencyOut.amountFormatted} ${details.currencyOut.currency.symbol} (chain ${resolvedDest}). Total fees: $${fees.totalUsd}. ETA: ~${details.timeEstimate}s.${depositSummary}`;
+      const summary = `${action}: ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} (chain ${resolvedOrigin}) → ${details.currencyOut.amountFormatted} ${details.currencyOut.currency.symbol} (chain ${resolvedDest}). Total fees: ${fees.totalUsd === null ? "unknown (no USD price)" : `$${fees.totalUsd}`}. ETA: ~${details.timeEstimate}s.${depositSummary}`;
 
       const deeplinkUrl = await buildRelayAppUrl({
         destinationChainId: resolvedDest,
@@ -170,6 +170,7 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
           type: "text",
           text: JSON.stringify(
             {
+              requestId: quote.requestId,
               amountIn: details.currencyIn.amountFormatted,
               amountOut: details.currencyOut.amountFormatted,
               amountInUsd: details.currencyIn.amountUsd,

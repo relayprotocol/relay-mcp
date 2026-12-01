@@ -252,6 +252,25 @@ describe("get_bridge_quote", () => {
     expect(data.fees.totalUsd).toBe("2.0500");
     expect(data.fees.sponsored).toEqual({ formatted: "0.000333", usd: "1.00" });
     expect(data.depositAddress).toBe("0x1234567890123456789012345678901234567890");
+    expect(data.requestId).toBe(REQUEST_ID);
+  });
+
+  it("reports total fees as unknown when a fee has no USD price", async () => {
+    vi.mocked(getQuote).mockResolvedValueOnce({
+      ...MOCK_QUOTE,
+      fees: { ...MOCK_QUOTE.fees, swap: { usd: null, amount: "-16000", amountFormatted: "-0.000016" } },
+    } as any);
+
+    const result = await handler({
+      originChainId: "ethereum",
+      destinationChainId: "base",
+      currency: VALID_ADDRESS,
+      amount: "1000000000000000000",
+      sender: SENDER,
+    });
+
+    expect(result.content[0].text).toContain("Total fees: unknown (no USD price)");
+    expect(JSON.parse(result.content[1].text).fees.totalUsd).toBeNull();
   });
 
   it("rejects invalid sender address", async () => {
@@ -466,6 +485,7 @@ describe("get_swap_quote", () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain("swap");
+    expect(JSON.parse(result.content[1].text).requestId).toBe(REQUEST_ID);
   });
 
   it("identifies cross-chain swaps in summary", async () => {

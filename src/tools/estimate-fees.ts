@@ -114,7 +114,7 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
         : "unknown (no USD price)";
       const gas = fees.originGas ? `Origin gas $${fees.originGas.usd ?? "unknown"}, ` : "";
 
-      const summary = `Fee estimate for ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} → ${details.currencyOut.currency.symbol}: ${gas}Relay fees $${fees.totalUsd}. Total impact: ${impact}.`;
+      const summary = `Fee estimate for ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} → ${details.currencyOut.currency.symbol}: ${gas}Relay fees ${fees.totalUsd === null ? "unknown (no USD price)" : `$${fees.totalUsd}`}. Total impact: ${impact}.`;
 
       return {
         content: [
