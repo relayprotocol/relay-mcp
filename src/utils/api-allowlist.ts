@@ -19,7 +19,6 @@ export const ALLOWED_ENDPOINTS: Record<string, AllowedMethod[]> = {
   "/intents/status/v3": ["GET"],
   "/prices/rates": ["GET"],
   "/quote/v3": ["POST"],
-  "/requests/v2": ["GET"],
   "/requests/v3": ["GET"],
   "/swap-sources": ["GET"],
   "/app-fees/{wallet}/balances": ["GET"],

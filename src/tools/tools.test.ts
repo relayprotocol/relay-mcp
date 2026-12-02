@@ -1895,6 +1895,7 @@ describe("execute_api_call", () => {
     ["POST", "/price"],
     ["GET", "/intents/status"],
     ["GET", "/intents/status/v2"],
+    ["GET", "/requests/v2"],
     ["POST", "/chains"],
     ["POST", "/quote/v3/../../execute"],
     ["POST", "/quote/%2e%2e/execute"],
