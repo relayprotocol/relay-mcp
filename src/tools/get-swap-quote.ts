@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getQuote } from "../relay-api.js";
+import { summarizeQuoteFees } from "../utils/quote-fees.js";
 import { buildRelayAppUrl } from "../deeplink.js";
 import { resolveChainId, getChainVmType } from "../utils/chain-resolver.js";
 import { resolveTokenAddress } from "../utils/token-resolver.js";
@@ -144,14 +145,15 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
         return mcpCatchError(err);
       }
 
-      const { steps, details, fees } = quote;
-      const depositAddress = steps?.[0]?.depositAddress;
+      const { steps, details } = quote;
+      const fees = summarizeQuoteFees(quote);
+      const depositAddress = steps?.[0]?.depositAddress?.address;
       const isCrossChain = resolvedOrigin !== resolvedDest;
       const action = isCrossChain ? "Cross-chain swap" : "Swap";
       const depositSummary = depositAddress
         ? ` Send funds to deposit address: ${depositAddress}`
         : "";
-      const summary = `${action}: ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} (chain ${resolvedOrigin}) → ${details.currencyOut.amountFormatted} ${details.currencyOut.currency.symbol} (chain ${resolvedDest}). Total fees: $${fees.relayer.amountUsd}. ETA: ~${details.timeEstimate}s.${depositSummary}`;
+      const summary = `${action}: ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} (chain ${resolvedOrigin}) → ${details.currencyOut.amountFormatted} ${details.currencyOut.currency.symbol} (chain ${resolvedDest}). Total fees: ${fees.totalUsd === null ? "unknown (no USD price)" : `$${fees.totalUsd}`}. ETA: ~${details.timeEstimate}s.${depositSummary}`;
 
       const deeplinkUrl = await buildRelayAppUrl({
         destinationChainId: resolvedDest,
@@ -168,14 +170,12 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
           type: "text",
           text: JSON.stringify(
             {
+              requestId: quote.requestId,
               amountIn: details.currencyIn.amountFormatted,
               amountOut: details.currencyOut.amountFormatted,
               amountInUsd: details.currencyIn.amountUsd,
               amountOutUsd: details.currencyOut.amountUsd,
-              fees: {
-                gas: { formatted: fees.gas.amountFormatted, usd: fees.gas.amountUsd },
-                relayer: { formatted: fees.relayer.amountFormatted, usd: fees.relayer.amountUsd },
-              },
+              fees,
               totalImpact: details.totalImpact,
               timeEstimateSeconds: details.timeEstimate,
               rate: details.rate,

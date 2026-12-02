@@ -41,7 +41,7 @@
       "environmentVariables": [
         {
           "name": "RELAY_API_KEY",
-          "description": "Optional API key for higher rate limits",
+          "description": "API key. Required for quote, fee estimate and transaction history tools; raises rate limits elsewhere",
           "isRequired": false,
           "isSecret": true
         },

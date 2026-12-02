@@ -22,9 +22,10 @@ export function register(server: McpServer) {
 
 Use get_api_schema first to discover endpoints and their parameter schemas, then use this tool to call them. This gives you access to all API features that the dedicated tools simplify away — for example:
 
-- Full /quote/v2 params: slippageTolerance, appFees, includedSwapSources, useExternalLiquidity, topupGas, maxRouteLength, etc.
+- Full /quote/v3 params: slippageTolerance, appFees, includedSwapSources, topupGas, maxRouteLength, etc.
 - Full response data: detailed fee breakdowns, route objects, slippage details, protocol data, swap impact
-- Endpoints without dedicated tools: /price (lightweight pricing), /currencies/v2
+- Lightweight pricing: /quote/v3 with indicativeQuote: true (no steps, no saved request)
+- Endpoints without dedicated tools: /currencies/v2
 - Advanced /requests/v3 query params: sortBy, sortDirection, referrer, includeChildRequests, includeTotal, filters
 
 For common operations (simple quotes, token search, chain status), prefer the dedicated tools — they validate inputs, resolve chain names/token symbols, and format responses. Use this tool when you need parameters or response fields those tools don't expose.`,
@@ -36,7 +37,7 @@ For common operations (simple quotes, token search, chain status), prefer the de
       path: z
         .string()
         .describe(
-          "API endpoint path (e.g. '/quote/v2', '/chains', '/requests/v3'). Must start with '/'."
+          "API endpoint path (e.g. '/quote/v3', '/chains', '/requests/v3'). Must start with '/'."
         ),
       params: z
         .record(z.string())
@@ -58,7 +59,7 @@ For common operations (simple quotes, token search, chain status), prefer the de
           content: [
             {
               type: "text" as const,
-              text: "Path must start with '/' (e.g. '/quote/v2').",
+              text: "Path must start with '/' (e.g. '/quote/v3').",
             },
           ],
           isError: true as const,

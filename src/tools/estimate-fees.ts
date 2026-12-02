@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getQuote } from "../relay-api.js";
+import { summarizeQuoteFees } from "../utils/quote-fees.js";
 import { resolveChainId, getChainVmType } from "../utils/chain-resolver.js";
 import { resolveTokenAddress } from "../utils/token-resolver.js";
 import {
@@ -14,7 +15,7 @@ import { NATIVE_TOKEN_ADDRESSES, AMOUNT_ENCODING, CHAIN_ID_FORMAT, TRADE_TYPE_DE
 export function register(server: McpServer) {
   server.tool(
     "estimate_fees",
-    `Estimate the fees for a specific bridge or swap route without committing to execution. Returns a breakdown of gas fees, relayer fees, and total cost impact.
+    `Estimate the fees for a specific bridge or swap route without committing to execution. Returns a breakdown of origin gas, execution, swap, platform and app fees, and total cost impact.
 
 Use this for comparing route costs or showing users expected fees. For standalone token pricing (not route-specific), use get_token_price instead.
 
@@ -100,14 +101,20 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
           destinationCurrency: resolvedDestCurrency,
           amount,
           tradeType,
+          indicativeQuote: true,
         });
       } catch (err) {
         return mcpCatchError(err);
       }
 
-      const { fees, details } = quote;
+      const { details } = quote;
+      const fees = summarizeQuoteFees(quote);
+      const impact = details.totalImpact
+        ? `${details.totalImpact.percent}% ($${details.totalImpact.usd})`
+        : "unknown (no USD price)";
+      const gas = fees.originGas ? `Origin gas $${fees.originGas.usd ?? "unknown"}, ` : "";
 
-      const summary = `Fee estimate for ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} → ${details.currencyOut.currency.symbol}: Gas $${fees.gas.amountUsd}, Relayer $${fees.relayer.amountUsd}. Total impact: ${details.totalImpact.percent}% ($${details.totalImpact.usd}).`;
+      const summary = `Fee estimate for ${details.currencyIn.amountFormatted} ${details.currencyIn.currency.symbol} → ${details.currencyOut.currency.symbol}: ${gas}Relay fees ${fees.totalUsd === null ? "unknown (no USD price)" : `$${fees.totalUsd}`}. Total impact: ${impact}.`;
 
       return {
         content: [
@@ -116,24 +123,7 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
             type: "text",
             text: JSON.stringify(
               {
-                gas: {
-                  amount: fees.gas.amountFormatted,
-                  symbol: fees.gas.currency.symbol,
-                  usd: fees.gas.amountUsd,
-                },
-                relayer: {
-                  amount: fees.relayer.amountFormatted,
-                  symbol: fees.relayer.currency.symbol,
-                  usd: fees.relayer.amountUsd,
-                },
-                relayerGas: {
-                  amount: fees.relayerGas.amountFormatted,
-                  usd: fees.relayerGas.amountUsd,
-                },
-                relayerService: {
-                  amount: fees.relayerService.amountFormatted,
-                  usd: fees.relayerService.amountUsd,
-                },
+                ...fees,
                 totalImpact: details.totalImpact,
                 timeEstimateSeconds: details.timeEstimate,
               },

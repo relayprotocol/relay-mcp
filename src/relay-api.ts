@@ -213,6 +213,7 @@ export interface QuoteRequest {
   slippageTolerance?: string;
   useDepositAddress?: boolean;
   refundTo?: string;
+  indicativeQuote?: boolean;
 }
 
 export interface FeeEntry {
@@ -247,7 +248,7 @@ export interface QuoteStepCheck {
   body?: Record<string, unknown>;
 }
 
-export interface QuoteStep {
+export interface MultiInputQuoteStep {
   id: string;
   action: string;
   description: string;
@@ -271,12 +272,31 @@ export interface QuoteCurrencyDetail {
   };
   amount: string;
   amountFormatted: string;
-  amountUsd: string;
+  amountUsd: string | null;
   minimumAmount?: string;
 }
 
-export interface QuoteResponse {
-  steps: QuoteStep[];
+export interface QuoteDetails {
+  operation: string;
+  sender: string;
+  recipient: string;
+  currencyIn: QuoteCurrencyDetail;
+  currencyOut: QuoteCurrencyDetail;
+  totalImpact: { usd: string; percent: string } | null;
+  rate: string;
+  timeEstimate: number;
+  slippageTolerance?: {
+    origin?: { usd: string; value: string; percent: string };
+    destination?: { usd: string; value: string; percent: string };
+  };
+  swapImpact?: { usd: string; percent: string } | null;
+  refundCurrency?: QuoteCurrencyDetail;
+  route?: Record<string, unknown>;
+  isFixedRate?: boolean;
+}
+
+export interface MultiInputQuoteResponse {
+  steps: MultiInputQuoteStep[];
   fees: {
     gas: FeeEntry;
     relayer: FeeEntry;
@@ -285,29 +305,58 @@ export interface QuoteResponse {
     app: FeeEntry;
     subsidized?: FeeEntry;
   };
-  details: {
-    operation: string;
-    sender: string;
-    recipient: string;
-    currencyIn: QuoteCurrencyDetail;
-    currencyOut: QuoteCurrencyDetail;
-    totalImpact: { usd: string; percent: string };
-    rate: string;
-    timeEstimate: number;
-    slippageTolerance?: {
-      origin?: { usd: string; value: string; percent: string };
-      destination?: { usd: string; value: string; percent: string };
+  details: QuoteDetails;
+  protocol?: Record<string, unknown>;
+}
+
+export interface QuoteFeeComponent {
+  usd: string | null;
+  amount: string | null;
+  amountFormatted: string | null;
+}
+
+export interface QuoteStep {
+  id: string;
+  action: string;
+  description: string;
+  kind: string;
+  status: string;
+  data?: QuoteStepItemData | Record<string, unknown>;
+  check?: QuoteStepCheck;
+  depositAddress?: {
+    address: string;
+    type: "strict" | "open";
+    depositor?: string | null;
+    depositTxHash?: string | null;
+    recoveryAddress?: string | null;
+  } | null;
+}
+
+export interface QuoteResponse {
+  requestId: string;
+  steps: QuoteStep[];
+  fees: {
+    execution: QuoteFeeComponent;
+    swap: QuoteFeeComponent;
+    platform: QuoteFeeComponent;
+    app: QuoteFeeComponent;
+    sponsored: QuoteFeeComponent;
+    currency: {
+      chainId: number;
+      address: string;
+      symbol: string;
+      name?: string;
+      decimals: number;
     };
-    swapImpact?: { usd: string; percent: string };
-    refundCurrency?: QuoteCurrencyDetail;
-    route?: Record<string, unknown>;
-    isFixedRate?: boolean;
   };
+  originGas?: QuoteCurrencyDetail;
+  details: QuoteDetails;
+  warnings?: Array<{ code: string; message: string }>;
   protocol?: Record<string, unknown>;
 }
 
 export async function getQuote(params: QuoteRequest): Promise<QuoteResponse> {
-  return relayApi<QuoteResponse>("/quote/v2", {
+  return relayApi<QuoteResponse>("/quote/v3", {
     method: "POST",
     body: {
       ...params,
@@ -336,8 +385,8 @@ export interface MultiInputQuoteRequest {
 
 export async function getMultiInputQuote(
   params: MultiInputQuoteRequest
-): Promise<QuoteResponse> {
-  return relayApi<QuoteResponse>("/execute/swap/multi-input", {
+): Promise<MultiInputQuoteResponse> {
+  return relayApi<MultiInputQuoteResponse>("/execute/swap/multi-input", {
     method: "POST",
     body: {
       ...params,

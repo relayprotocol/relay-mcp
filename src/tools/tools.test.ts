@@ -130,38 +130,40 @@ function captureToolHandler(
 
 const VALID_ADDRESS = "0x0000000000000000000000000000000000000000";
 const SENDER = "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045";
+const REQUEST_ID = "0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1";
 const MOCK_STEPS = [
   {
     id: "deposit",
     action: "Confirm transaction in your wallet",
     description: "Deposit ETH into the Relay contract",
     kind: "transaction",
-    requestId: "0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1",
-    depositAddress: "0x1234567890123456789012345678901234567890",
-    items: [
-      {
-        status: "incomplete",
-        data: {
-          from: SENDER,
-          to: "0xa5f565650890fba1824ee0f21ebbbf660a179934",
-          data: "0xdeadbeef",
-          value: "1000000000000000000",
-          chainId: 1,
-          gas: "50000",
-          maxFeePerGas: "30000000000",
-          maxPriorityFeePerGas: "1000000000",
-        },
-        check: {
-          endpoint: "/intents/status/v3",
-          method: "GET",
-          body: { requestId: "0xabc123def456abc123def456abc123def456abc123def456abc123def456abc1" },
-        },
-      },
-    ],
+    status: "incomplete",
+    depositAddress: {
+      address: "0x1234567890123456789012345678901234567890",
+      type: "open",
+      depositor: null,
+      depositTxHash: null,
+      recoveryAddress: null,
+    },
+    data: {
+      from: SENDER,
+      to: "0xa5f565650890fba1824ee0f21ebbbf660a179934",
+      data: "0xdeadbeef",
+      value: "1000000000000000000",
+      chainId: 1,
+      gas: "50000",
+      maxFeePerGas: "30000000000",
+      maxPriorityFeePerGas: "1000000000",
+    },
+    check: {
+      endpoint: `/intents/status/v3?requestId=${REQUEST_ID}`,
+      method: "GET",
+    },
   },
 ];
 
 const MOCK_QUOTE = {
+  requestId: REQUEST_ID,
   steps: MOCK_STEPS,
   details: {
     operation: "bridge",
@@ -184,11 +186,18 @@ const MOCK_QUOTE = {
     timeEstimate: 15,
   },
   fees: {
-    gas: { currency: { symbol: "ETH", decimals: 18, address: VALID_ADDRESS, chainId: 1 }, amount: "100000", amountFormatted: "0.0001", amountUsd: "0.30" },
-    relayer: { currency: { symbol: "ETH", decimals: 18, address: VALID_ADDRESS, chainId: 1 }, amount: "1000000", amountFormatted: "0.001", amountUsd: "3.00" },
-    relayerGas: { currency: { symbol: "ETH", decimals: 18, address: VALID_ADDRESS, chainId: 1 }, amount: "50000", amountFormatted: "0.00005", amountUsd: "0.15" },
-    relayerService: { currency: { symbol: "ETH", decimals: 18, address: VALID_ADDRESS, chainId: 1 }, amount: "950000", amountFormatted: "0.00095", amountUsd: "2.85" },
-    app: { currency: { symbol: "ETH", decimals: 18, address: VALID_ADDRESS, chainId: 1 }, amount: "0", amountFormatted: "0", amountUsd: "0" },
+    execution: { usd: "-0.15", amount: "50000", amountFormatted: "0.00005" },
+    swap: { usd: "0.05", amount: "-16000", amountFormatted: "-0.000016" },
+    platform: { usd: "-2.85", amount: "950000", amountFormatted: "0.00095" },
+    app: { usd: "-0.10", amount: "33000", amountFormatted: "0.000033" },
+    sponsored: { usd: "1.00", amount: "333000", amountFormatted: "0.000333" },
+    currency: { chainId: 1, address: VALID_ADDRESS, symbol: "ETH", name: "Ether", decimals: 18 },
+  },
+  originGas: {
+    currency: { symbol: "ETH", decimals: 18, chainId: 1, address: VALID_ADDRESS },
+    amount: "100000",
+    amountFormatted: "0.0001",
+    amountUsd: "0.30",
   },
 };
 
@@ -239,7 +248,29 @@ describe("get_bridge_quote", () => {
     const data = JSON.parse(result.content[1].text);
     expect(data.amountIn).toBe("1.0");
     expect(data.amountOut).toBe("0.999");
-    expect(data.fees).toBeDefined();
+    expect(result.content[0].text).toContain("Total fees: $2.0500");
+    expect(data.fees.totalUsd).toBe("2.0500");
+    expect(data.fees.sponsored).toEqual({ formatted: "0.000333", usd: "1.00" });
+    expect(data.depositAddress).toBe("0x1234567890123456789012345678901234567890");
+    expect(data.requestId).toBe(REQUEST_ID);
+  });
+
+  it("reports total fees as unknown when a fee has no USD price", async () => {
+    vi.mocked(getQuote).mockResolvedValueOnce({
+      ...MOCK_QUOTE,
+      fees: { ...MOCK_QUOTE.fees, swap: { usd: null, amount: "-16000", amountFormatted: "-0.000016" } },
+    } as any);
+
+    const result = await handler({
+      originChainId: "ethereum",
+      destinationChainId: "base",
+      currency: VALID_ADDRESS,
+      amount: "1000000000000000000",
+      sender: SENDER,
+    });
+
+    expect(result.content[0].text).toContain("Total fees: unknown (no USD price)");
+    expect(JSON.parse(result.content[1].text).fees.totalUsd).toBeNull();
   });
 
   it("rejects invalid sender address", async () => {
@@ -313,7 +344,7 @@ describe("get_bridge_quote", () => {
 
   it("handles API errors gracefully", async () => {
     vi.mocked(getQuote).mockRejectedValueOnce(
-      new Error("Relay API POST /quote/v2 failed (400): insufficient balance")
+      new Error("Relay API POST /quote/v3 failed (400): insufficient balance")
     );
 
     const result = await handler({
@@ -330,7 +361,7 @@ describe("get_bridge_quote", () => {
 
   it("handles rate limit errors", async () => {
     vi.mocked(getQuote).mockRejectedValueOnce(
-      new Error("Relay API POST /quote/v2 failed (429): rate limited")
+      new Error("Relay API POST /quote/v3 failed (429): rate limited")
     );
 
     const result = await handler({
@@ -405,10 +436,10 @@ describe("get_bridge_quote", () => {
     const step = data.steps[0];
     expect(step.id).toBe("deposit");
     expect(step.kind).toBe("transaction");
-    expect(step.requestId).toMatch(/^0x[a-f0-9]{64}$/);
+    expect(step.status).toBe("incomplete");
 
     // Transaction data should be ready-to-sign
-    const txData = step.items[0].data;
+    const txData = step.data;
     expect(txData.from).toBe(SENDER);
     expect(txData.to).toBeDefined();
     expect(txData.data).toBeDefined();
@@ -416,8 +447,8 @@ describe("get_bridge_quote", () => {
     expect(txData.chainId).toBe(1);
 
     // Check endpoint for tracking fill status
-    const check = step.items[0].check;
-    expect(check.endpoint).toBe("/intents/status/v3");
+    const check = step.check;
+    expect(check.endpoint).toBe(`/intents/status/v3?requestId=${REQUEST_ID}`);
     expect(check.method).toBe("GET");
   });
 
@@ -454,6 +485,7 @@ describe("get_swap_quote", () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain("swap");
+    expect(JSON.parse(result.content[1].text).requestId).toBe(REQUEST_ID);
   });
 
   it("identifies cross-chain swaps in summary", async () => {
@@ -528,10 +560,10 @@ describe("get_swap_quote", () => {
     const step = data.steps[0];
     expect(step.id).toBe("deposit");
     expect(step.kind).toBe("transaction");
-    expect(step.requestId).toMatch(/^0x[a-f0-9]{64}$/);
+    expect(step.status).toBe("incomplete");
 
     // Transaction data should be ready-to-sign
-    const txData = step.items[0].data;
+    const txData = step.data;
     expect(txData.from).toBe(SENDER);
     expect(txData.to).toBeDefined();
     expect(txData.data).toBeDefined();
@@ -558,11 +590,14 @@ describe("estimate_fees", () => {
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain("Fee estimate");
     const data = JSON.parse(result.content[1].text);
-    expect(data.gas).toBeDefined();
-    expect(data.relayer).toBeDefined();
-    expect(data.relayerGas).toBeDefined();
-    expect(data.relayerService).toBeDefined();
+    expect(result.content[0].text).toContain("Origin gas $0.30, Relay fees $2.0500");
+    expect(data.totalUsd).toBe("2.0500");
+    expect(data.platform).toEqual({ formatted: "0.00095", usd: "-2.85" });
+    expect(data.originGas).toEqual({ formatted: "0.0001", symbol: "ETH", usd: "0.30" });
     expect(data.totalImpact).toBeDefined();
+    expect(vi.mocked(getQuote)).toHaveBeenCalledWith(
+      expect.objectContaining({ indicativeQuote: true })
+    );
   });
 
   it("validates sender address", async () => {
@@ -593,7 +628,7 @@ describe("estimate_fees", () => {
 
   it("handles API 500 gracefully", async () => {
     vi.mocked(getQuote).mockRejectedValueOnce(
-      new Error("Relay API POST /quote/v2 failed (500): internal server error")
+      new Error("Relay API POST /quote/v3 failed (500): internal server error")
     );
 
     const result = await handler({
@@ -1021,7 +1056,7 @@ describe("get_api_schema", () => {
       "/chains": {
         get: { summary: "List supported chains" },
       },
-      "/quote/v2": {
+      "/quote/v3": {
         post: {
           summary: "Get a bridge/swap quote",
           requestBody: {
@@ -1050,8 +1085,14 @@ describe("get_api_schema", () => {
           },
         },
       },
+      "/quote/v2": {
+        post: { summary: "Retiring quote v2 endpoint" },
+      },
       "/quote": {
         post: { summary: "Legacy quote endpoint" },
+      },
+      "/price": {
+        post: { summary: "Retiring price endpoint" },
       },
       "/admin/test": {
         get: { summary: "Admin endpoint" },
@@ -1076,20 +1117,22 @@ describe("get_api_schema", () => {
     const text = result.content[0].text;
     // Should list public endpoints
     expect(text).toContain("/chains");
-    expect(text).toContain("/quote/v2");
+    expect(text).toContain("/quote/v3");
     expect(text).toContain("/currencies/v1");
     // Should exclude admin
     expect(text).not.toContain("/admin");
     expect(text).not.toContain("/withdrawals/request");
-    // Should exclude older version (/quote) since /quote/v2 exists
+    // Should exclude retiring quote routes
+    expect(text).not.toContain("/quote/v2");
     expect(text).not.toContain("Legacy quote");
+    expect(text).not.toContain("/price");
   });
 
   it("returns endpoint detail when endpoint arg provided", async () => {
     const result = await handler({ endpoint: "quote" });
 
     const data = JSON.parse(result.content[0].text);
-    expect(data.path).toBe("/quote/v2");
+    expect(data.path).toBe("/quote/v3");
     expect(data.methods.POST).toBeDefined();
     expect(data.methods.POST.summary).toContain("quote");
     expect(data.methods.POST.requestBody).toBeDefined();
@@ -1772,13 +1815,13 @@ describe("execute_api_call", () => {
 
     const result = await handler({
       method: "POST",
-      path: "/quote/v2",
+      path: "/quote/v3",
       body: { user: "0x123", originChainId: 8453 },
     });
 
     expect(result.isError).toBeUndefined();
     expect(result.content[1].text).toContain('"fees"');
-    expect(vi.mocked(relayApi)).toHaveBeenCalledWith("/quote/v2", {
+    expect(vi.mocked(relayApi)).toHaveBeenCalledWith("/quote/v3", {
       method: "POST",
       params: undefined,
       body: { user: "0x123", originChainId: 8453 },
@@ -1846,9 +1889,14 @@ describe("execute_api_call", () => {
     ["POST", "/transactions/index"],
     ["POST", "/deposit-addresses/abc/disable/v2"],
     ["GET", "/metrics/usage"],
-    ["GET", "/quote/v2"],
+    ["GET", "/quote/v3"],
+    ["POST", "/quote"],
+    ["POST", "/quote/v2"],
+    ["POST", "/price"],
+    ["GET", "/intents/status"],
+    ["GET", "/intents/status/v2"],
     ["POST", "/chains"],
-    ["POST", "/quote/v2/../../execute"],
+    ["POST", "/quote/v3/../../execute"],
     ["POST", "/quote/%2e%2e/execute"],
     ["GET", "/chains?x=1"],
   ])("blocks %s %s", async (method, path) => {

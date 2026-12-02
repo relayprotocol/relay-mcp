@@ -5,7 +5,7 @@ import { categorizeError, formatErrorResponse, type RelayError } from "./errors.
 
 describe("categorizeError", () => {
   it("categorizes 429 as rate_limit (retryable)", () => {
-    const err = new Error("Relay API POST /quote/v2 failed (429): too many requests");
+    const err = new Error("Relay API POST /quote/v3 failed (429): too many requests");
     const result = categorizeError(err);
     expect(result.category).toBe("rate_limit");
     expect(result.httpCode).toBe(429);
@@ -51,7 +51,7 @@ describe("categorizeError", () => {
   });
 
   it("categorizes 400 as api (not retryable)", () => {
-    const err = new Error("Relay API POST /quote/v2 failed (400): invalid amount");
+    const err = new Error("Relay API POST /quote/v3 failed (400): invalid amount");
     const result = categorizeError(err);
     expect(result.category).toBe("api");
     expect(result.httpCode).toBe(400);
@@ -116,12 +116,12 @@ describe("formatErrorResponse", () => {
   it("formats auth error without retryable tag", () => {
     const err: RelayError = {
       category: "auth",
-      message: "Authentication failed. Check RELAY_API_KEY.",
+      message: "Authentication failed. Quote, fee and transaction history tools need a valid RELAY_API_KEY.",
       httpCode: 401,
       retryable: false,
     };
     const result = formatErrorResponse(err);
-    expect(result).toBe("[auth 401] Authentication failed. Check RELAY_API_KEY.");
+    expect(result).toBe("[auth 401] Authentication failed. Quote, fee and transaction history tools need a valid RELAY_API_KEY.");
     expect(result).not.toContain("retryable");
   });
 
