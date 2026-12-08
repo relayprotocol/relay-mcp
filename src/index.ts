@@ -1,7 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { parseAccessTokens } from "./auth.js";
-import { createHttpApp } from "./http.js";
+import { createHttpApp, httpConfigFromEnv } from "./http.js";
 
 // v0.2.0 tools
 import { register as registerGetSupportedChains } from "./tools/get-supported-chains.js";
@@ -114,16 +113,8 @@ async function main() {
   const mode = process.env.MCP_TRANSPORT || "stdio";
 
   if (mode === "http") {
-    const port = parseInt(process.env.PORT || "3000", 10);
-    const host = process.env.MCP_BIND_HOST || "127.0.0.1";
-    const allowedHosts = process.env.BASE_URL
-      ? [new URL(process.env.BASE_URL).hostname]
-      : ["localhost", "127.0.0.1", "[::1]"];
-    const app = createHttpApp({
-      createServer,
-      tokens: parseAccessTokens(process.env.MCP_ACCESS_TOKENS),
-      allowedHosts,
-    });
+    const { port, host, allowedHosts, tokens } = httpConfigFromEnv(process.env);
+    const app = createHttpApp({ createServer, tokens, allowedHosts });
 
     app.listen(port, host, () => {
       console.log(`Relay MCP server running on http://${host}:${port}/mcp`);

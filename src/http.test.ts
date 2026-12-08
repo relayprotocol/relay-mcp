@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { createHttpApp } from "./http.js";
+import { createHttpApp, httpConfigFromEnv } from "./http.js";
 import { parseAccessTokens } from "./auth.js";
 
 const ALICE = "a".repeat(64);
@@ -112,5 +112,27 @@ describe("parseAccessTokens", () => {
 
   it("splits and trims the list", () => {
     expect(parseAccessTokens(` ${ALICE} , ${BOB} `)).toEqual([ALICE, BOB]);
+  });
+});
+
+describe("httpConfigFromEnv", () => {
+  it("binds loopback and allows only localhost names by default", () => {
+    const config = httpConfigFromEnv({ MCP_ACCESS_TOKENS: ALICE });
+    expect(config.host).toBe("127.0.0.1");
+    expect(config.allowedHosts).toEqual(["localhost", "127.0.0.1", "[::1]"]);
+  });
+
+  it("allows only BASE_URL's hostname when it is set", () => {
+    const config = httpConfigFromEnv({
+      MCP_ACCESS_TOKENS: ALICE,
+      MCP_BIND_HOST: "0.0.0.0",
+      BASE_URL: "https://relay-mcp.example.com:8443/base",
+    });
+    expect(config.host).toBe("0.0.0.0");
+    expect(config.allowedHosts).toEqual(["relay-mcp.example.com"]);
+  });
+
+  it("refuses to start without tokens", () => {
+    expect(() => httpConfigFromEnv({ MCP_BIND_HOST: "0.0.0.0" })).toThrow();
   });
 });

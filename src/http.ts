@@ -4,7 +4,18 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
 import { hostHeaderValidation } from "@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js";
-import { staticTokenVerifier } from "./auth.js";
+import { parseAccessTokens, staticTokenVerifier } from "./auth.js";
+
+export function httpConfigFromEnv(env: NodeJS.ProcessEnv) {
+  return {
+    port: parseInt(env.PORT || "3000", 10),
+    host: env.MCP_BIND_HOST || "127.0.0.1",
+    allowedHosts: env.BASE_URL
+      ? [new URL(env.BASE_URL).hostname]
+      : ["localhost", "127.0.0.1", "[::1]"],
+    tokens: parseAccessTokens(env.MCP_ACCESS_TOKENS),
+  };
+}
 
 export interface HttpAppOptions {
   createServer: () => McpServer;
