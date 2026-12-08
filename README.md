@@ -93,7 +93,26 @@ npm start
 |----------|---------|-------------|
 | `RELAY_API_URL` | `https://api.relay.link` | Relay API base URL |
 | `RELAY_API_KEY` | — | API key. Required by `get_bridge_quote`, `get_swap_quote` and `estimate_fees` (`POST /quote/v3`), `execute_api_call` on `/quote/v3`, and `get_transaction_history` (`GET /requests/v3`); optional elsewhere for higher rate limits |
-| `MCP_TOKEN_SECRET` | random per process | HTTP mode only. Signs OAuth tokens; set it so tokens stay valid across restarts |
+| `MCP_TRANSPORT` | `stdio` | Set to `http` to serve Streamable HTTP on `/mcp` |
+| `MCP_ACCESS_TOKENS` | — | HTTP mode only, required. Comma-separated bearer tokens, at least 32 characters each (`openssl rand -hex 32`). Give each person their own; remove one and restart to revoke it |
+| `MCP_BIND_HOST` | `127.0.0.1` | HTTP mode only. Set to `0.0.0.0` to accept connections from other machines |
+| `BASE_URL` | — | HTTP mode only. Public URL of the server; `/mcp` accepts only its hostname in the `Host` header. Without it, only `localhost`, `127.0.0.1` and `[::1]` are accepted |
+
+### HTTP mode
+
+HTTP mode is for a private, team-operated instance, not a public service. Every request to `/mcp` needs `Authorization: Bearer <token>` with a token from `MCP_ACCESS_TOKENS`; the server issues no tokens and has no OAuth registration. Clients that support custom headers connect with:
+
+```json
+{
+  "mcpServers": {
+    "relay": {
+      "type": "http",
+      "url": "https://<your-host>/mcp",
+      "headers": { "Authorization": "Bearer <your-token>" }
+    }
+  }
+}
+```
 
 ## Features
 
