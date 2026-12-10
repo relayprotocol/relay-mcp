@@ -70,3 +70,15 @@ describe("resolveTokenAddress — RED: over-long 0x value is not an address", ()
     await expect(resolveTokenAddress(tooLong, 1)).rejects.toThrow();
   });
 });
+
+describe("resolveTokenAddress — fails closed without an exact symbol match", () => {
+  it("throws with the candidates instead of returning the first search hit", async () => {
+    mockGetCurrencies.mockResolvedValue([
+      { symbol: "ETHM", address: "0x0b33542240d6fa323c796749f6d6869fdb7f13ca", chainId: 56 } as never,
+      { symbol: "WETH", address: BSC_ETH_ERC20, chainId: 56 } as never,
+    ]);
+    await expect(resolveTokenAddress("ETH", 56)).rejects.toThrow(
+      'Token "ETH" not found on chain 56. Closest matches: ETHM (0x0b33542240d6fa323c796749f6d6869fdb7f13ca), WETH'
+    );
+  });
+});

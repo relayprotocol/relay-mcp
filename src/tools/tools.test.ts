@@ -43,6 +43,7 @@ vi.mock("../utils/chain-resolver.js", () => ({
 
 vi.mock("../utils/token-resolver.js", () => ({
   resolveTokenAddress: vi.fn(),
+  resolveBridgeCurrencies: vi.fn(),
 }));
 
 vi.mock("../deeplink.js", () => ({
@@ -74,7 +75,7 @@ import {
   getRouteConfigWithUser,
 } from "../relay-api.js";
 import { resolveChainId, getChainVmType } from "../utils/chain-resolver.js";
-import { resolveTokenAddress } from "../utils/token-resolver.js";
+import { resolveTokenAddress, resolveBridgeCurrencies } from "../utils/token-resolver.js";
 import { buildRelayAppUrl } from "../deeplink.js";
 
 // Import tool registration functions
@@ -220,6 +221,10 @@ beforeEach(() => {
       return input;
     }
     throw new Error(`Token "${input}" not found`);
+  });
+  vi.mocked(resolveBridgeCurrencies).mockImplementation(async (input, origin) => {
+    const address = await resolveTokenAddress(input, origin.chainId, origin.vmType);
+    return { originCurrency: address, destinationCurrency: address };
   });
   vi.mocked(buildRelayAppUrl).mockResolvedValue("https://relay.link/bridge/base?fromChainId=1");
   vi.mocked(getQuote).mockResolvedValue(MOCK_QUOTE as any);
