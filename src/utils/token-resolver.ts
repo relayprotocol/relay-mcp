@@ -175,6 +175,17 @@ export async function resolveBridgeCurrencies(
 ): Promise<{ originCurrency: string; destinationCurrency: string }> {
   const originCurrency = await resolveTokenAddress(input, origin.chainId, origin.vmType);
   const { symbol } = await getListedCurrency(originCurrency, origin.chainId);
+  const requested = input.toUpperCase();
+  if (
+    !looksLikeAddress(input) &&
+    requested !== "NATIVE" &&
+    requested !== "GAS" &&
+    requested !== symbol.toUpperCase()
+  ) {
+    throw new Error(
+      `Token "${input}" resolves to ${symbol} (${originCurrency}) on chain ${origin.chainId}, a different token. Provide the contract address of the token you mean.`
+    );
+  }
   const cannotBridge = `Cannot bridge ${symbol} from chain ${origin.chainId} to chain ${destination.chainId}`;
 
   let destinationCurrency: string;

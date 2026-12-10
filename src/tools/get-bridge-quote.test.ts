@@ -34,6 +34,7 @@ const CURRENCIES = [
   [8453, "ETH", NATIVE_EVM],
   [8453, "USDC", USDC_BASE.toLowerCase()],
   [8453, "axlUSDC", "0xeb466342c4d449bc9f53a865d5cb90586f405215"],
+  [8453, "HYPE", "0x50e755613c167098335c6ed25aa05a0da22ad308"],
   [56, "BNB", NATIVE_EVM],
   [56, "ETHM", "0x0b33542240d6fa323c796749f6d6869fdb7f13ca"],
   [56, "WETH", "0x2170ed0880ac9a755fd29b2688956bd959f933f8"],
@@ -137,7 +138,7 @@ describe("get_bridge_quote resolves the destination currency on the destination 
   });
 
   it("bridges native ETH to native ETH on a chain whose native is also ETH", async () => {
-    for (const currency of ["ETH", NATIVE_EVM]) {
+    for (const currency of ["ETH", NATIVE_EVM, "native"]) {
       vi.mocked(getQuote).mockClear();
       const result = await bridge(currency, 1, 8453);
 
@@ -168,6 +169,16 @@ describe("get_bridge_quote resolves the destination currency on the destination 
 });
 
 describe("get_bridge_quote fails closed on currencies it cannot match exactly", () => {
+  it("rejects a symbol that resolves to a different token on the origin chain", async () => {
+    // "ETH" maps to HyperEVM's native sentinel, which is HYPE, and Base lists a
+    // HYPE token, so without an origin check this quotes a HYPE transfer.
+    const result = await bridge("ETH", 999, 8453);
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain(`Token "ETH" resolves to HYPE (${NATIVE_EVM}) on chain 999`);
+    expect(getQuote).not.toHaveBeenCalled();
+  });
+
   it("rejects a symbol with no listing at all", async () => {
     const result = await bridge("FOO", 1, 8453);
 
