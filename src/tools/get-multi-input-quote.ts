@@ -2,7 +2,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getMultiInputQuote } from "../relay-api.js";
 import { buildRelayAppUrl } from "../deeplink.js";
-import { resolveChainId, getChainVmType } from "../utils/chain-resolver.js";
+import { resolveChainId } from "../utils/chain-resolver.js";
 import { resolveTokenAddress } from "../utils/token-resolver.js";
 import {
   validateAddress,
@@ -93,13 +93,9 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
         resolvedDest = destId;
 
         // Resolve token symbols → addresses for each origin + destination
-        const destVm = await getChainVmType(resolvedDest);
-        resolvedDestCurrency = await resolveTokenAddress(destinationCurrency, resolvedDest, destVm);
+        resolvedDestCurrency = await resolveTokenAddress(destinationCurrency, resolvedDest);
         const resolvedCurrencies = await Promise.all(
-          origins.map(async (o, i) => {
-            const vm = await getChainVmType(originIds[i]);
-            return resolveTokenAddress(o.currency, originIds[i], vm);
-          })
+          origins.map((o, i) => resolveTokenAddress(o.currency, originIds[i]))
         );
 
         resolvedOrigins = origins.map((o, i) => ({

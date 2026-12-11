@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getRouteConfigWithUser } from "../relay-api.js";
-import { resolveChainId, getChainVmType } from "../utils/chain-resolver.js";
+import { resolveChainId } from "../utils/chain-resolver.js";
 import { resolveTokenAddress } from "../utils/token-resolver.js";
 import { validateAddress, validationError } from "../utils/validators.js";
 import { mcpCatchError } from "../utils/errors.js";
@@ -48,13 +48,9 @@ Chain IDs can be numbers (8453) or names ('base', 'ethereum', 'arb', 'bitcoin', 
       let resolvedOriginCurrency: string;
       let resolvedDestCurrency: string;
       try {
-        const [originVm, destVm] = await Promise.all([
-          getChainVmType(resolvedOrigin),
-          getChainVmType(resolvedDest),
-        ]);
         [resolvedOriginCurrency, resolvedDestCurrency] = await Promise.all([
-          resolveTokenAddress(originCurrency, resolvedOrigin, originVm),
-          resolveTokenAddress(destinationCurrency, resolvedDest, destVm),
+          resolveTokenAddress(originCurrency, resolvedOrigin),
+          resolveTokenAddress(destinationCurrency, resolvedDest),
         ]);
       } catch (err) {
         return mcpCatchError(err);

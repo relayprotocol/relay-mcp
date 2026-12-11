@@ -38,7 +38,6 @@ vi.mock("../relay-api.js", () => ({
 
 vi.mock("../utils/chain-resolver.js", () => ({
   resolveChainId: vi.fn(),
-  getChainVmType: vi.fn(),
 }));
 
 vi.mock("../utils/token-resolver.js", () => ({
@@ -74,7 +73,7 @@ import {
   indexTransaction,
   getRouteConfigWithUser,
 } from "../relay-api.js";
-import { resolveChainId, getChainVmType } from "../utils/chain-resolver.js";
+import { resolveChainId } from "../utils/chain-resolver.js";
 import { resolveTokenAddress, resolveBridgeCurrencies } from "../utils/token-resolver.js";
 import { buildRelayAppUrl } from "../deeplink.js";
 
@@ -213,8 +212,6 @@ beforeEach(() => {
     if (id) return id;
     throw new Error(`Unknown chain "${input}"`);
   });
-  // Default: return "evm" for all chains
-  vi.mocked(getChainVmType).mockResolvedValue("evm");
   // Default: pass through valid-looking inputs, throw for obvious junk
   vi.mocked(resolveTokenAddress).mockImplementation(async (input) => {
     if (/^0x[0-9a-fA-F]+$/i.test(input) || ["ETH", "USDC", "USDT", "WETH"].includes(input.toUpperCase())) {
@@ -222,8 +219,8 @@ beforeEach(() => {
     }
     throw new Error(`Token "${input}" not found`);
   });
-  vi.mocked(resolveBridgeCurrencies).mockImplementation(async (input, origin) => {
-    const address = await resolveTokenAddress(input, origin.chainId, origin.vmType);
+  vi.mocked(resolveBridgeCurrencies).mockImplementation(async (input, originChainId) => {
+    const address = await resolveTokenAddress(input, originChainId);
     return { originCurrency: address, destinationCurrency: address };
   });
   vi.mocked(buildRelayAppUrl).mockResolvedValue("https://relay.link/bridge/base?fromChainId=1");
