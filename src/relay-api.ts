@@ -107,6 +107,15 @@ export async function relayApi<T>(
 
 // --- API types ---
 
+/** A currency Relay lists for a chain. `id` names the asset across chains, e.g. "usdc". */
+export interface ChainCurrency {
+  id: string;
+  symbol: string;
+  name: string;
+  address: string;
+  decimals: number;
+}
+
 export interface Chain {
   id: number;
   name: string;
@@ -118,20 +127,9 @@ export interface Chain {
   blockProductionLagging: boolean;
   vmType: string;
   iconUrl: string;
-  currency: {
-    id: string;
-    symbol: string;
-    name: string;
-    address: string;
-    decimals: number;
-  };
-  solverCurrencies?: Array<{
-    id: string;
-    symbol: string;
-    name: string;
-    address: string;
-    decimals: number;
-  }>;
+  currency: ChainCurrency;
+  erc20Currencies?: ChainCurrency[];
+  solverCurrencies?: ChainCurrency[];
   solverAddresses?: string[];
   contracts?: {
     multicall3?: string;

@@ -4,7 +4,7 @@
  * Uses a hardcoded map for common tokens, falls back to /currencies/v2 API search.
  */
 
-import { getCurrencies, type CurrencyEntry } from "../relay-api.js";
+import { getChains, getCurrencies, type Chain, type ChainCurrency } from "../relay-api.js";
 
 /** Well-known native token addresses per VM type. */
 const NATIVE_ADDRESSES: Record<string, string> = {
@@ -144,65 +144,74 @@ export async function resolveTokenAddress(
   }
 }
 
-async function getListedCurrency(
-  address: string,
-  chainId: number
-): Promise<CurrencyEntry> {
-  const entries = await getCurrencies({ chainIds: [chainId], address });
-  const entry = entries.find(
-    (e) => e.chainId === chainId && e.address.toLowerCase() === address.toLowerCase()
-  );
-  if (!entry) {
+async function getChain(chainId: number): Promise<Chain> {
+  const { chains } = await getChains();
+  const chain = chains.find((c) => c.id === chainId);
+  if (!chain) {
     throw new Error(
-      `Token ${address} is not a Relay-listed currency on chain ${chainId}. Use get_supported_tokens to find it.`
+      `Chain ${chainId} is not supported by Relay. Use get_supported_chains to find valid chain IDs.`
     );
   }
-  return entry;
+  return chain;
+}
+
+/** The chain's native currency and the ERC-20s Relay lists for it in /chains. */
+function chainCurrencies(chain: Chain): ChainCurrency[] {
+  return [chain.currency, ...(chain.erc20Currencies ?? [])];
+}
+
+/** Hex addresses are case-insensitive; base58 and other formats are not. */
+function sameAddress(a: string, b: string): boolean {
+  return a.startsWith("0x") ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+function listCurrencies(currencies: ChainCurrency[]): string {
+  return currencies.map((c) => `${c.symbol} (${c.address})`).join(", ");
 }
 
 /**
  * Resolve a same-token bridge's currency on both chains.
  *
- * The input resolves on the origin chain. The destination currency is the token
- * with the origin token's symbol on the destination chain, resolved there, so an
- * address or native sentinel never carries over between chains. Throws unless
- * Relay lists both sides under the same symbol.
+ * Both sides must be currencies Relay lists for their chain in /chains with the
+ * same currency id (e.g. "usdc"), so a ticker match alone never counts as the
+ * same asset. Throws otherwise.
  */
 export async function resolveBridgeCurrencies(
   input: string,
   origin: { chainId: number; vmType?: string },
-  destination: { chainId: number; vmType?: string }
+  destinationChainId: number
 ): Promise<{ originCurrency: string; destinationCurrency: string }> {
-  const originCurrency = await resolveTokenAddress(input, origin.chainId, origin.vmType);
-  const { symbol } = await getListedCurrency(originCurrency, origin.chainId);
+  const [originChain, destinationChain] = await Promise.all([
+    getChain(origin.chainId),
+    getChain(destinationChainId),
+  ]);
+  const resolved = await resolveTokenAddress(input, origin.chainId, origin.vmType);
+  const originCurrencies = chainCurrencies(originChain);
+  const asset = originCurrencies.find((c) => sameAddress(c.address, resolved));
+  if (!asset) {
+    throw new Error(
+      `Token ${resolved} is not a bridgeable Relay currency on chain ${origin.chainId}. Bridgeable there: ${listCurrencies(originCurrencies)}. To move another token, use get_swap_quote with explicit addresses on both chains.`
+    );
+  }
+
   const requested = input.toUpperCase();
   if (
     !looksLikeAddress(input) &&
     requested !== "NATIVE" &&
     requested !== "GAS" &&
-    requested !== symbol.toUpperCase()
+    requested !== asset.symbol.toUpperCase()
   ) {
     throw new Error(
-      `Token "${input}" resolves to ${symbol} (${originCurrency}) on chain ${origin.chainId}, a different token. Provide the contract address of the token you mean.`
+      `Token "${input}" resolves to ${asset.symbol} (${asset.address}) on chain ${origin.chainId}, a different token. Provide the contract address of the token you mean.`
     );
   }
-  const cannotBridge = `Cannot bridge ${symbol} from chain ${origin.chainId} to chain ${destination.chainId}`;
 
-  let destinationCurrency: string;
-  try {
-    destinationCurrency = await resolveTokenAddress(symbol, destination.chainId, destination.vmType);
-  } catch (err) {
+  const destination = chainCurrencies(destinationChain).find((c) => c.id === asset.id);
+  if (!destination) {
     throw new Error(
-      `${cannotBridge}: ${err instanceof Error ? err.message : String(err)} To receive a different token, use get_swap_quote.`
+      `Cannot bridge ${asset.symbol} from chain ${origin.chainId} to chain ${destinationChainId}: Relay lists no ${asset.symbol} currency on chain ${destinationChainId}. To receive another token, use get_swap_quote with explicit addresses on both chains.`
     );
   }
 
-  const destinationEntry = await getListedCurrency(destinationCurrency, destination.chainId);
-  if (destinationEntry.symbol.toUpperCase() !== symbol.toUpperCase()) {
-    throw new Error(
-      `${cannotBridge}: it resolves to ${destinationEntry.symbol} (${destinationCurrency}) there, a different token. To receive ${destinationEntry.symbol}, use get_swap_quote.`
-    );
-  }
-
-  return { originCurrency, destinationCurrency };
+  return { originCurrency: asset.address, destinationCurrency: destination.address };
 }

@@ -38,7 +38,7 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
       currency: z
         .string()
         .describe(
-          `Token address on the origin chain, or symbol, to bridge. Symbols like "ETH", "USDC", "USDT", "WETH" are resolved automatically. The destination receives the token with the same symbol on the destination chain; if that chain has no such token, the quote fails and you should use get_swap_quote. ${NATIVE_TOKEN_ADDRESSES}`
+          `Token address on the origin chain, or symbol, to bridge. Symbols like "ETH", "USDC", "USDT", "WETH" are resolved automatically. Only the chain's native token and the bridge currencies Relay lists for it (such as USDC, USDT, WETH) can be bridged, and the destination receives Relay's matching currency there. Anything else fails with the list of bridgeable currencies; use get_swap_quote with explicit addresses instead. ${NATIVE_TOKEN_ADDRESSES}`
         ),
       amount: z
         .string()
@@ -112,14 +112,11 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
       let originCurrency: string;
       let destinationCurrency: string;
       try {
-        const [originVm, destVm] = await Promise.all([
-          getChainVmType(resolvedOrigin),
-          getChainVmType(resolvedDest),
-        ]);
+        const originVm = await getChainVmType(resolvedOrigin);
         ({ originCurrency, destinationCurrency } = await resolveBridgeCurrencies(
           currency,
           { chainId: resolvedOrigin, vmType: originVm },
-          { chainId: resolvedDest, vmType: destVm }
+          resolvedDest
         ));
       } catch (err) {
         return mcpCatchError(err);
