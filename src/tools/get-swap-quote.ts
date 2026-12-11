@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getQuote } from "../relay-api.js";
 import { summarizeQuoteFees } from "../utils/quote-fees.js";
 import { buildRelayAppUrl } from "../deeplink.js";
-import { resolveChainId, getChainVmType } from "../utils/chain-resolver.js";
+import { resolveChainId } from "../utils/chain-resolver.js";
 import { resolveTokenAddress } from "../utils/token-resolver.js";
 import {
   validateAddress,
@@ -115,13 +115,9 @@ ${AMOUNT_ENCODING} ${CHAIN_ID_FORMAT}`,
       let resolvedOriginCurrency: string;
       let resolvedDestCurrency: string;
       try {
-        const [originVm, destVm] = await Promise.all([
-          getChainVmType(resolvedOrigin),
-          getChainVmType(resolvedDest),
-        ]);
         [resolvedOriginCurrency, resolvedDestCurrency] = await Promise.all([
-          resolveTokenAddress(originCurrency, resolvedOrigin, originVm),
-          resolveTokenAddress(destinationCurrency, resolvedDest, destVm),
+          resolveTokenAddress(originCurrency, resolvedOrigin),
+          resolveTokenAddress(destinationCurrency, resolvedDest),
         ]);
       } catch (err) {
         return mcpCatchError(err);
