@@ -203,9 +203,8 @@ describe("get_bridge_quote bridges into Relay's matching currency on the destina
   });
 });
 
-// Routes from Security's and QA's live probes of 5fc82db. Each one quoted a
-// token that only shared a ticker with the input, or swapped into the
-// destination's native token. Every one must fail before a quote is requested.
+// Routes where the destination has no matching currency. Every one must fail
+// before a quote is requested.
 describe("get_bridge_quote fails closed when Relay has no matching currency on both chains", () => {
   it.each([
     ["ETH, Ethereum → Solana (pump.fun ETH)", "ETH", 1, 792703809],
