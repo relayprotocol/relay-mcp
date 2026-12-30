@@ -4,6 +4,7 @@ import { getRequests } from "../relay-api.js";
 import { resolveChainId } from "../utils/chain-resolver.js";
 import { validateAddress, validationError } from "../utils/validators.js";
 import { mcpCatchError } from "../utils/errors.js";
+import { TOKEN_METADATA_NOTE, tokenText } from "../utils/token-metadata.js";
 
 export function register(server: McpServer) {
   server.tool(
@@ -108,9 +109,9 @@ Filter by time range, origin/destination chain, or deposit address to narrow res
           destinationChain: r.data.outTxs[0]?.chainId ?? output?.currency?.chainId,
           originTx: r.data.inTxs[0]?.txHash,
           destinationTx: r.data.outTxs[0]?.txHash,
-          originCurrency: input?.currency?.symbol,
+          originCurrency: tokenText(input?.currency?.symbol),
           originAmount: input?.amountFormatted,
-          destinationCurrency: output?.currency?.symbol,
+          destinationCurrency: tokenText(output?.currency?.symbol),
           destinationAmount: output?.amountFormatted,
           createdAt: r.createdAt,
         };
@@ -124,7 +125,7 @@ Filter by time range, origin/destination chain, or deposit address to narrow res
       if (depositAddress) filters.push(`deposit: ${depositAddress.slice(0, 10)}...`);
       const filterStr = filters.length ? ` [${filters.join(", ")}]` : "";
 
-      const summary = `Found ${txs.length} transaction${txs.length !== 1 ? "s" : ""} for ${user.slice(0, 6)}...${user.slice(-4)}${filterStr}.${result.continuation ? " More results available (use cursor to paginate)." : ""}`;
+      const summary = `Found ${txs.length} transaction${txs.length !== 1 ? "s" : ""} for ${user.slice(0, 6)}...${user.slice(-4)}${filterStr}.${result.continuation ? " More results available (use cursor to paginate)." : ""} ${TOKEN_METADATA_NOTE}`;
 
       return {
         content: [

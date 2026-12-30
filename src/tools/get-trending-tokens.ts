@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getTrendingTokens } from "../relay-api.js";
 import { resolveChainId } from "../utils/chain-resolver.js";
 import { mcpCatchError } from "../utils/errors.js";
+import { TOKEN_METADATA_NOTE, quotedTokenText, tokenText } from "../utils/token-metadata.js";
 
 export function register(server: McpServer) {
   server.tool(
@@ -48,15 +49,19 @@ Use this to answer "what tokens are trending?" or "what's popular on Base right 
       if (resolvedChainId !== undefined) {
         tokens = tokens.filter((t) => t.chainId === resolvedChainId);
       }
-      tokens = tokens.slice(0, limit);
+      tokens = tokens.slice(0, limit).map((t) => ({
+        ...t,
+        symbol: tokenText(t.symbol),
+        name: tokenText(t.name),
+      }));
 
       const chainLabel = resolvedChainId
         ? ` on chain ${resolvedChainId}`
         : "";
       const summary = `${tokens.length} trending token${tokens.length !== 1 ? "s" : ""}${chainLabel}: ${tokens
         .slice(0, 5)
-        .map((t) => t.symbol)
-        .join(", ")}${tokens.length > 5 ? "..." : ""}. Note: prices not included — use get_token_price for pricing.`;
+        .map((t) => quotedTokenText(t.symbol))
+        .join(", ")}${tokens.length > 5 ? "..." : ""}. Note: prices not included — use get_token_price for pricing. ${TOKEN_METADATA_NOTE}`;
 
       return {
         content: [
