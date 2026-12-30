@@ -9,6 +9,7 @@ import { resolveChainId } from "../utils/chain-resolver.js";
 import { validateAddress, validationError } from "../utils/validators.js";
 import { mcpCatchError } from "../utils/errors.js";
 import { NATIVE_TOKEN_ADDRESSES } from "../utils/descriptions.js";
+import { TOKEN_METADATA_NOTE, quotedTokenText, tokenText } from "../utils/token-metadata.js";
 
 /**
  * Slim a raw chart response (~21KB) to essentials (~3KB).
@@ -117,8 +118,8 @@ When includeChart is true, returns a slimmed price chart (~50 data points with c
       const slim: Record<string, unknown> = {
         chainId: resolvedChainId,
         address,
-        symbol: details.symbol,
-        name: details.name,
+        symbol: tokenText(details.symbol),
+        name: tokenText(details.name),
         decimals: details.decimals,
         price: details.price,
         marketCap: details.marketCap,
@@ -138,7 +139,7 @@ When includeChart is true, returns a slimmed price chart (~50 data points with c
         details.marketCap != null
           ? `$${(details.marketCap / 1e6).toFixed(1)}M`
           : "N/A";
-      const summary = `${details.symbol} (${details.name}) on chain ${resolvedChainId}: Price ${priceStr}, Market cap ${mcapStr}.${chart ? ` Chart: ${chart.stats?.dataPoints || 0} data points, ${chart.stats?.changePercent || "N/A"} change.` : ""}`;
+      const summary = `${quotedTokenText(details.symbol)} (${quotedTokenText(details.name)}) on chain ${resolvedChainId}: Price ${priceStr}, Market cap ${mcapStr}.${chart ? ` Chart: ${chart.stats?.dataPoints || 0} data points, ${chart.stats?.changePercent || "N/A"} change.` : ""} ${TOKEN_METADATA_NOTE}`;
 
       return {
         content: [

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getCurrencies, type CurrencyEntry } from "../relay-api.js";
 import { mcpCatchError } from "../utils/errors.js";
+import { TOKEN_METADATA_NOTE, quotedTokenText, tokenText } from "../utils/token-metadata.js";
 
 export function register(server: McpServer) {
   server.tool(
@@ -57,8 +58,8 @@ export function register(server: McpServer) {
       const tokens = [...bySymbol.values()].map((group) => {
         const first = group[0];
         return {
-          symbol: first.symbol,
-          name: first.name,
+          symbol: tokenText(first.symbol),
+          name: tokenText(first.name),
           chains: group.map((entry) => ({
             chainId: entry.chainId,
             address: entry.address,
@@ -69,8 +70,8 @@ export function register(server: McpServer) {
 
       const summary = `Found ${tokens.length} token${tokens.length !== 1 ? "s" : ""}${term ? ` matching "${term}"` : ""}. ${tokens
         .slice(0, 5)
-        .map((t) => `${t.symbol} (on ${t.chains.length} chain${t.chains.length !== 1 ? "s" : ""})`)
-        .join(", ")}${tokens.length > 5 ? "..." : ""}.`;
+        .map((t) => `${quotedTokenText(t.symbol)} (on ${t.chains.length} chain${t.chains.length !== 1 ? "s" : ""})`)
+        .join(", ")}${tokens.length > 5 ? "..." : ""}. ${TOKEN_METADATA_NOTE}`;
 
       return {
         content: [
