@@ -13,11 +13,11 @@ describe("relayApi response timeout", () => {
   });
 
   // fetch resolves at headers. Keep the body open until the request is aborted.
-  function stalledResponse(status: number, headers?: HeadersInit) {
+  function stalledResponse(status: number, headers?: HeadersInit, abortError?: Error) {
     return (_url: string, { signal }: { signal: AbortSignal }) =>
       new Response(new ReadableStream({
         start(controller) {
-          signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+          signal.addEventListener("abort", () => controller.error(abortError ?? signal.reason), { once: true });
         },
       }), { status, headers });
   }
@@ -75,17 +75,18 @@ describe("relayApi response timeout", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("keeps the HTTP retry policy when an error body disconnects", async () => {
-    const broken = new ReadableStream({ start(c) { c.error(new TypeError("terminated")); } });
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(broken, { status: 502 }))
-      .mockResolvedValueOnce(Response.json({ chains: [] }));
+  it.each([[400, 1], [502, 3]])("keeps status %i when an error body disconnects", async (status, attempts) => {
+    const fetchMock = vi.fn(() => {
+      const broken = new ReadableStream({ start(c) { c.error(new TypeError("terminated")); } });
+      return new Response(broken, { status });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const result = relayApi("/chains").catch((err) => err);
-    await vi.advanceTimersByTimeAsync(500);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(await result).toEqual({ chains: [] });
+    await vi.runAllTimersAsync();
+    expect(fetchMock).toHaveBeenCalledTimes(attempts);
+    expect(await result).toEqual(new Error(`Relay API GET /chains failed (${status}): Could not read response body`));
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it.each([
@@ -122,10 +123,10 @@ describe("relayApi response timeout", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it("times out a stalled OpenAPI body and clears the shared promise", async () => {
+  it.each([undefined, new TypeError("terminated")])("clears a stalled OpenAPI request (abort error: %s)", async (err) => {
     const fetchMock = vi.fn()
-      .mockImplementationOnce(stalledResponse(200))
-      .mockResolvedValueOnce(Response.json({ paths: {} }));
+      .mockImplementationOnce(stalledResponse(200, undefined, err))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
     vi.stubGlobal("fetch", fetchMock);
 
     const first = getOpenApiSpec();
@@ -134,7 +135,8 @@ describe("relayApi response timeout", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
     expect(await failure).toEqual(new Error("OpenAPI spec fetch timed out after 30s"));
-    await expect(getOpenApiSpec()).resolves.toEqual({ paths: {} });
+    // A fresh HTTP failure must retain its status and leave the cache empty.
+    await expect(getOpenApiSpec()).rejects.toThrow("Failed to fetch OpenAPI spec (503)");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(vi.getTimerCount()).toBe(0);
   });

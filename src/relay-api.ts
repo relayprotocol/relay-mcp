@@ -775,20 +775,21 @@ export function getOpenApiSpec(): Promise<any> {
     const url = `${BASE_URL}/documentation/json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    let res: Response | undefined;
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      res = await fetch(url, { signal: controller.signal });
       if (!res.ok) {
-        controller.abort(); // Discard the unused response body.
         throw new Error(`Failed to fetch OpenAPI spec (${res.status})`);
       }
       return await res.json();
     } catch (err: unknown) {
-      if (err instanceof Error && err.name === "AbortError") {
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
         throw new Error(`OpenAPI spec fetch timed out after ${REQUEST_TIMEOUT_MS / 1000}s`);
       }
       throw err;
     } finally {
       clearTimeout(timer);
+      if (res && !res.ok) controller.abort(); // Discard the unused response body.
     }
   })();
   // Reset on any failure (network, HTTP, JSON parse) so the next call retries.
