@@ -49,7 +49,7 @@ export function categorizeError(err: Error): RelayError {
       retryable: true,
     };
   }
-  if (code && code >= 400) {
+  if (code && code >= 300) {
     return {
       category: "api",
       message: err.message,

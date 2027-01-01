@@ -1,8 +1,12 @@
-import { describe, it, expect, vi, afterEach, assert } from "vitest";
-import { getCurrencies, getQuote, relayApi } from "./relay-api.js";
+import { describe, it, expect, vi, beforeEach, afterEach, assert } from "vitest";
+import { getCurrencies, getOpenApiSpec, getQuote, relayApi } from "./relay-api.js";
 import { categorizeError } from "./utils/errors.js";
 
 describe("relayApi response timeout", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -19,7 +23,6 @@ describe("relayApi response timeout", () => {
   }
 
   it("retries a stalled GET body using the original attempt deadline", async () => {
-    vi.useFakeTimers();
     const fetchMock = vi.fn()
       .mockImplementationOnce(async (url, init) => {
         await new Promise((resolve) => setTimeout(resolve, 5_000));
@@ -39,9 +42,9 @@ describe("relayApi response timeout", () => {
 
   it.each([
     [200, "POST", "Relay API POST /example returned 200, but its body did not finish within 30s"],
+    [300, "POST", "Relay API POST /example failed (300): Response body timed out after 30s"],
     [404, "GET", "Relay API GET /example failed (404): Response body timed out after 30s"],
   ] as const)("does not replay a %i %s when its body stalls", async (status, method, message) => {
-    vi.useFakeTimers();
     const fetchMock = vi.fn(stalledResponse(status));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -53,11 +56,11 @@ describe("relayApi response timeout", () => {
     assert(error instanceof Error);
     expect(error.message).toBe(message);
     expect(categorizeError(error).retryable).toBe(false);
+    if (status >= 300) expect(categorizeError(error).httpCode).toBe(status);
     expect(vi.getTimerCount()).toBe(0);
   });
 
   it("honors Retry-After even when the 429 body stalls", async () => {
-    vi.useFakeTimers();
     const fetchMock = vi.fn()
       .mockImplementationOnce(stalledResponse(429, { "Retry-After": "2" }))
       .mockResolvedValueOnce(Response.json({ chains: [] }));
@@ -72,8 +75,71 @@ describe("relayApi response timeout", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("keeps the HTTP retry policy when an error body disconnects", async () => {
+    const broken = new ReadableStream({ start(c) { c.error(new TypeError("terminated")); } });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(broken, { status: 502 }))
+      .mockResolvedValueOnce(Response.json({ chains: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = relayApi("/chains").catch((err) => err);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await result).toEqual({ chains: [] });
+  });
+
+  it.each([
+    [200, "network", undefined],
+    [503, "server", 503],
+  ] as const)("bounds retries for stalled %i responses", async (status, category, code) => {
+    const fetchMock = vi.fn(stalledResponse(status));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = relayApi("/chains").catch((err) => err);
+    await vi.runAllTimersAsync();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const error = await result;
+    assert(error instanceof Error);
+    const details = categorizeError(error);
+    expect(details.category).toBe(category);
+    expect(details.httpCode).toBe(code);
+    expect(details.retryable).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("still retries when fetch times out before headers", async () => {
+    const fetchMock = vi.fn()
+      .mockImplementationOnce((_url, { signal }) => new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }))
+      .mockResolvedValueOnce(Response.json({ chains: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = relayApi("/chains");
+    await vi.advanceTimersByTimeAsync(30_500);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(result).resolves.toEqual({ chains: [] });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("times out a stalled OpenAPI body and clears the shared promise", async () => {
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(stalledResponse(200))
+      .mockResolvedValueOnce(Response.json({ paths: {} }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const first = getOpenApiSpec();
+    expect(getOpenApiSpec()).toBe(first);
+    const failure = first.catch((err) => err);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(await failure).toEqual(new Error("OpenAPI spec fetch timed out after 30s"));
+    await expect(getOpenApiSpec()).resolves.toEqual({ paths: {} });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("does not retry invalid JSON from a successful response", async () => {
-    vi.useFakeTimers();
     const fetchMock = vi.fn().mockResolvedValue(new Response("{"));
     vi.stubGlobal("fetch", fetchMock);
 

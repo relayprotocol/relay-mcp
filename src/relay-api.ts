@@ -75,23 +75,22 @@ export async function relayApi<T>(
       }
     } catch (err: unknown) {
       const timedOut = controller.signal.aborted || (!res && err instanceof Error && err.name === "AbortError");
-      if (!timedOut) {
+      const seconds = REQUEST_TIMEOUT_MS / 1000;
+      if (res && !res.ok) {
+        // Keep the HTTP status and retry policy even if the error body never finishes.
+        message = timedOut ? `Response body timed out after ${seconds}s` : "Could not read response body";
+      } else if (timedOut) {
+        if (res && method === "POST") {
+          // Acknowledge the success status without replaying the POST or advising a retry.
+          throw new Error(`Relay API POST ${path} returned ${res.status}, but its body did not finish within ${seconds}s`);
+        }
+        lastError = new Error(`Relay API ${method} ${path} timed out after ${seconds}s`);
+        continue;
+      } else {
         if (res) throw err; // Do not retry malformed JSON or other body errors.
         lastError = err instanceof Error ? err : new Error(String(err));
         continue;
       }
-
-      const seconds = REQUEST_TIMEOUT_MS / 1000;
-      if (res?.ok && method === "POST") {
-        // Acknowledge the success status without replaying the POST or advising a retry.
-        throw new Error(`Relay API POST ${path} returned ${res.status}, but its body did not finish within ${seconds}s`);
-      }
-      if (!res || res.ok) {
-        lastError = new Error(`Relay API ${method} ${path} timed out after ${seconds}s`);
-        continue;
-      }
-      // Preserve the HTTP status and retry policy even if the error body stalls.
-      message = `Response body timed out after ${seconds}s`;
     } finally {
       clearTimeout(timer);
     }
@@ -776,21 +775,21 @@ export function getOpenApiSpec(): Promise<any> {
     const url = `${BASE_URL}/documentation/json`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let res: Response;
     try {
-      res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, { signal: controller.signal });
+      if (!res.ok) {
+        controller.abort(); // Discard the unused response body.
+        throw new Error(`Failed to fetch OpenAPI spec (${res.status})`);
+      }
+      return await res.json();
     } catch (err: unknown) {
-      clearTimeout(timer);
       if (err instanceof Error && err.name === "AbortError") {
         throw new Error(`OpenAPI spec fetch timed out after ${REQUEST_TIMEOUT_MS / 1000}s`);
       }
       throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    clearTimeout(timer);
-    if (!res.ok) {
-      throw new Error(`Failed to fetch OpenAPI spec (${res.status})`);
-    }
-    return res.json();
   })();
   // Reset on any failure (network, HTTP, JSON parse) so the next call retries.
   specCachePromise.catch(() => { specCachePromise = null; specCacheTime = 0; });
