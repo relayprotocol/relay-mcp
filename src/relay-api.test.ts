@@ -1,5 +1,87 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { getCurrencies, getQuote } from "./relay-api.js";
+import { describe, it, expect, vi, afterEach, assert } from "vitest";
+import { getCurrencies, getQuote, relayApi } from "./relay-api.js";
+import { categorizeError } from "./utils/errors.js";
+
+describe("relayApi response timeout", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  // fetch resolves at headers. Keep the body open until the request is aborted.
+  function stalledResponse(status: number, headers?: HeadersInit) {
+    return (_url: string, { signal }: { signal: AbortSignal }) =>
+      new Response(new ReadableStream({
+        start(controller) {
+          signal.addEventListener("abort", () => controller.error(signal.reason), { once: true });
+        },
+      }), { status, headers });
+  }
+
+  it("retries a stalled GET body using the original attempt deadline", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(async (url, init) => {
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+        return stalledResponse(200)(url, init);
+      })
+      .mockResolvedValueOnce(Response.json({ chains: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = relayApi("/chains");
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(501); // deadline + first backoff
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(result).resolves.toEqual({ chains: [] });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    [200, "POST", "Relay API POST /example returned 200, but its body did not finish within 30s"],
+    [404, "GET", "Relay API GET /example failed (404): Response body timed out after 30s"],
+  ] as const)("does not replay a %i %s when its body stalls", async (status, method, message) => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(stalledResponse(status));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = relayApi("/example", { method }).catch((err) => err);
+    await vi.advanceTimersByTimeAsync(30_500);
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const error = await result;
+    assert(error instanceof Error);
+    expect(error.message).toBe(message);
+    expect(categorizeError(error).retryable).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("honors Retry-After even when the 429 body stalls", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(stalledResponse(429, { "Retry-After": "2" }))
+      .mockResolvedValueOnce(Response.json({ chains: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = relayApi("/chains");
+    await vi.advanceTimersByTimeAsync(32_499);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(result).resolves.toEqual({ chains: [] });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not retry invalid JSON from a successful response", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockResolvedValue(new Response("{"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(relayApi("/chains")).rejects.toThrow(SyntaxError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
 
 describe("getCurrencies", () => {
   afterEach(() => {

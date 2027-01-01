@@ -53,7 +53,8 @@ export async function relayApi<T>(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-    let res: Response;
+    let res: Response | undefined;
+    let message: string;
     try {
       res = await fetch(url, {
         method,
@@ -61,45 +62,55 @@ export async function relayApi<T>(
         body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
-    } catch (err: unknown) {
-      clearTimeout(timer);
-      if (err instanceof Error && err.name === "AbortError") {
-        lastError = new Error(`Relay API ${method} ${path} timed out after ${REQUEST_TIMEOUT_MS / 1000}s`);
-        continue; // retry timeouts
-      }
-      // Network errors are retryable
-      lastError = err instanceof Error ? err : new Error(String(err));
-      continue;
-    }
-    clearTimeout(timer);
 
-    if (!res.ok) {
+      // fetch resolves at headers. Keep the same deadline while reading the body.
+      if (res.ok) return (await res.json()) as T;
+
       const text = await res.text();
-      let message: string;
       try {
         const json = JSON.parse(text);
         message = json.message || json.error || text;
       } catch {
         message = text;
       }
-      lastError = new Error(`Relay API ${method} ${path} failed (${res.status}): ${message}`);
-
-      if (isRetryable(res.status) && attempt < MAX_RETRIES) {
-        // Check Retry-After header for 429
-        const retryAfter = res.headers.get("Retry-After");
-        if (retryAfter) {
-          const retryMs = parseInt(retryAfter, 10) * 1000;
-          if (!isNaN(retryMs) && retryMs > 0 && retryMs <= 30_000) {
-            await sleep(retryMs);
-          }
-        }
+    } catch (err: unknown) {
+      const timedOut = controller.signal.aborted || (!res && err instanceof Error && err.name === "AbortError");
+      if (!timedOut) {
+        if (res) throw err; // Do not retry malformed JSON or other body errors.
+        lastError = err instanceof Error ? err : new Error(String(err));
         continue;
       }
 
-      throw lastError;
+      const seconds = REQUEST_TIMEOUT_MS / 1000;
+      if (res?.ok && method === "POST") {
+        // Acknowledge the success status without replaying the POST or advising a retry.
+        throw new Error(`Relay API POST ${path} returned ${res.status}, but its body did not finish within ${seconds}s`);
+      }
+      if (!res || res.ok) {
+        lastError = new Error(`Relay API ${method} ${path} timed out after ${seconds}s`);
+        continue;
+      }
+      // Preserve the HTTP status and retry policy even if the error body stalls.
+      message = `Response body timed out after ${seconds}s`;
+    } finally {
+      clearTimeout(timer);
     }
 
-    return res.json() as Promise<T>;
+    lastError = new Error(`Relay API ${method} ${path} failed (${res.status}): ${message}`);
+
+    if (isRetryable(res.status) && attempt < MAX_RETRIES) {
+      // Check Retry-After header for 429
+      const retryAfter = res.headers.get("Retry-After");
+      if (retryAfter) {
+        const retryMs = parseInt(retryAfter, 10) * 1000;
+        if (!isNaN(retryMs) && retryMs > 0 && retryMs <= 30_000) {
+          await sleep(retryMs);
+        }
+      }
+      continue;
+    }
+
+    throw lastError;
   }
 
   throw lastError || new Error(`Relay API ${method} ${path} failed after ${MAX_RETRIES + 1} attempts`);
